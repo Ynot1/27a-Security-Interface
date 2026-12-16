@@ -5,9 +5,20 @@
 #include "switch.h"
 #include "UpnpBroadcastResponder.h"
 #include "CallbackFunction.h"
+#include <ArduinoOTA.h>
+
+//adding improvemnts to the socket leak problem when posting to watchdog collector (done)
+//fixed ip address (done)
+//targeting new watchdog ()
+//OTA (done) 
+
+int wdFailCount = 0;
+int wifiResetCount = 0;
+
+String prefix ="";
 
 // prototypes
-boolean connectWifi();  // router handed out 192.168.1.169 for this
+boolean connectWifi();  
 
 //on/off callbacks
 bool Sec27ASetOn();
@@ -40,6 +51,7 @@ bool PrevSec27ASoundingState = false;
 
 const int SetUnsetInputPin = 0;  // SetUnsetInputPin pin.
 const int GPIO2 = 2;             // GPIO2 pin. used as LED Driver
+const int LEDPin = 2;
 
 const int AlarmSoundingInputPin = 3;  //
 /*
@@ -56,7 +68,7 @@ Onboard relay2 = Panic Input or outside siren
 byte VBNumber =40;  // 40 is the watchdog post value for the 27A Security Interface
 String VBNumberString =""; // also need a string as leading zero needed for later string matching accuracy
 
-const char* WatchDogHost = "192.168.1.60";  // ip address of the watchdog esp8266
+const char* WatchDogHost = "192.168.1.4";  // ip address of the new watchdog esp8266
 
 long WatchDogCounterLoopThreshold = 200;  // value of 30 is about 5secs. 200 is about 20 sec
 long WatchDogLoopCounter = 0;
@@ -99,7 +111,7 @@ int AlarmSetLockoutCounter;
 int AlarmSetLockoutCounterThreshold = 30;
 
 // Set your Static IP address
-IPAddress local_IP(192, 168, 1, 169);  // fixed IP address for the 27A Security Interface (this code)
+IPAddress local_IP(192, 168, 1, 11);  // fixed IP address for the 27A Security Interface (this code)
 IPAddress gateway(192, 168, 1, 1);
 IPAddress subnet(255, 255, 255, 0);
 IPAddress primaryDNS(8, 8, 8, 8);    // Google DNS (crucial for NTP time sync)
@@ -112,10 +124,11 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  Serial.println("Booting 27a Security Interface...");
+  Serial.println("Booting 27a Security Interface Dec 26...");
   delay(1000);
 
   //flash fast a few times to indicate CPU is booting
+    Serial.println("flash fast a few times to indicate CPU is booting");
   digitalWrite(GPIO2, LOW);
   delay(100);
   digitalWrite(GPIO2, HIGH);
@@ -140,7 +153,7 @@ void setup() {
   delay(100);
   digitalWrite(GPIO2, HIGH);
 
-  Serial.println("Booting 27A Security Interface.    Delaying a bit...");
+  Serial.println("Booting 27A Security Interface Dec 26.    Delaying a bit...");
   delay(2000);
 
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
@@ -151,6 +164,7 @@ void setup() {
   if (wifiConnected) {
 
     //flash slow a few times to indicate wifi connected OK
+        Serial.println("flash fast a few times to indicate wifi connected OK");
     digitalWrite(GPIO2, LOW);
     delay(1000);
     digitalWrite(GPIO2, HIGH);
@@ -158,10 +172,7 @@ void setup() {
     digitalWrite(GPIO2, LOW);
     delay(1000);
     digitalWrite(GPIO2, HIGH);
-    delay(1000);
-    digitalWrite(GPIO2, LOW);
-    delay(1000);
-    digitalWrite(GPIO2, HIGH);
+   
 
     upnpBroadcastResponder.beginUdpMulticast();
 
@@ -226,14 +237,12 @@ void setup() {
   ProxyLogArray[2] = "oldest Entry Event";
 
   SetTime();  // sync the clock..
-  Serial.println(" Delaying 1 sec before trying clock sync again...");
-  delay(1000);
-  SetTime();  // sync the clock..
-  Serial.println(" completed 2nd clock sync ..");
+
+  Serial.println(" completed clock sync ..");
   // Load root certificate in DER format into WiFiClientSecure object
-  bool res = 0;  //client.setCACert_P(caCert, caCertLen);
+  //bool res = 0;  //client.setCACert_P(caCert, caCertLen);
                  //if (!res) {
-  Serial.println("Failed to load root CA certificate!");
+  //Serial.println("Failed to load root CA certificate!");
   // while (true) {
   //  yield();
   // }
@@ -267,10 +276,29 @@ void setup() {
   }
 
 
-
+    ArduinoOTA.setHostname("27aSecurity");  // Add this before begin()
+  ArduinoOTA.begin();
 
   Serial.println("end of void setup... Delaying 1 sec...");
   delay(1000);
+
+     //flash slow a few times to indicate setup complete]
+       Serial.println("flash fast a few times to indicate setup complete");
+    digitalWrite(GPIO2, LOW);
+    delay(1000);
+    digitalWrite(GPIO2, HIGH);
+    delay(1000);
+    digitalWrite(GPIO2, LOW);
+    delay(1000);
+    digitalWrite(GPIO2, HIGH);
+    delay(1000);
+    digitalWrite(GPIO2, LOW);
+    delay(1000);
+    digitalWrite(GPIO2, HIGH);
+    delay(1000);
+    digitalWrite(GPIO2, LOW);
+    delay(1000);
+    digitalWrite(GPIO2, HIGH);
 
 }  // end of setup
 
@@ -288,8 +316,8 @@ void loop() {
   if (Sec27ASetState == LOW) {
     if (PrevSec27ASetState == HIGH) {
       Serial.println("27a security has just entered Set State");
-      VBNumber = 02;  // 27a Security Set code
-      VBNumberString = "02";
+      VBNumber = 2;  // 27a Security Set code
+      VBNumberString = "2";
       ProxyPost();
       ProxyRequestText = "Alarm is Set";
       RotateProxyLogArray();
@@ -299,9 +327,9 @@ void loop() {
 
   if (Sec27ASetState == HIGH) {
     if (PrevSec27ASetState == LOW) {
-      Serial.println("27a security has just enterted Unset State ");
-      VBNumber = 03;  // 27a Security Unset code
-      VBNumberString = "03";
+      Serial.println("27a security has just entered Unset State ");
+      VBNumber = 3;  // 27a Security Unset code
+      VBNumberString = "3"; // shoiuld be 3
       ProxyPost();
       ProxyRequestText = "Alarm is UnSet";
       RotateProxyLogArray();
@@ -314,8 +342,8 @@ void loop() {
   if (Sec27ASoundingState == LOW) {
     if (PrevSec27ASoundingState == HIGH) {
       Serial.println("27a security  has just gone into the alarm sounding state ");
-      VBNumber = 04;  // 27a Security Sounding code
-      VBNumberString = "04";
+      VBNumber = 4;  // 27a Security Sounding code
+      VBNumberString = "4";
       ProxyPost();
       ProxyRequestText = "Alarm is Sounding";
       RotateProxyLogArray();
@@ -546,6 +574,7 @@ if (currenthours == 9) {
       AlarmSetLockoutCounter = 0;                                    //Dump for next time
     }
   }
+   ArduinoOTA.handle();  
 
 }  // end Void Loop
 
@@ -760,6 +789,10 @@ boolean connectWifi() {
 
   WiFi.mode(WIFI_STA);
 
+     WiFi.setSleepMode(WIFI_NONE_SLEEP); // lets add this to everything, like the OTA stuff
+      WiFi.setAutoReconnect(true);
+      WiFi.persistent(false); // Prevents wearing out flash on reconnects
+
 
   // Configures static IP address
   if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS)) {
@@ -797,101 +830,154 @@ boolean connectWifi() {
   return state;
 }
 
-void ProxyPost() {
-  TwitchLED();
-  // assumes VBNumber set to desired VB call to be made
-
-  // 2 is Burglar Alarm has Seted
-  // 3 is Burglar Alarm is Unset
-  // 4 is Burglar Alarm Sounding
-  Serial.print("Requesting POST to Proxy ");
-  Serial.println(VBNumberString);
-
+// 1. Must be placed ABOVE WatchDogPost() and ProxyPost()
+bool sendToWatchdog(const char* prefix) {
   WiFiClient client;
-  const int httpPort = 80;
-  if (!client.connect(WatchDogHost, httpPort)) {
+  client.setTimeout(3000);
+
+  if (!client.connect(WatchDogHost, 80)) {
     Serial.println("connection failed");
-    return;
+    client.stop();
+    return false;
   }
 
-  String data = "";
-
-  // Send request to the server:
   client.println("POST / HTTP/1.1");
-  //Serial.println("VB button"+(String(VBNumber))+" request sent");
-/*
-// this gave problems as the data transmitted had no leading zero and the watchdog falsely matched it with values in the 30 range
-  client.println("Host: ProxyRequest" + (String(VBNumber)));  // this endpoint value gets to the server and is used to transfer the identity of the calling slave
-  Serial.println("Host: ProxyRequest" + (String(VBNumber)));  //
-*/
-  client.println("Host: ProxyRequest" + VBNumberString);  // this endpoint value gets to the server and is used to transfer the identity of the calling slave
-  Serial.println("Host: ProxyRequest" + VBNumberString);  // send to serial port as well
-  client.println("Accept: */*");                              // this gets to the server!
+  client.print("Host: ");
+  client.print(prefix); 
+  client.println(VBNumber);
+  client.println("Accept: */*");
+  client.println("Connection: close");
   client.println("Content-Type: application/x-www-form-urlencoded");
-  client.print("Content-Length: ");
-  client.println(data.length());
+  client.println("Content-Length: 0");
   client.println();
-  client.print(data);
 
-  delay(500);  // Can be changed
-  if (client.connected()) {
-    client.stop();  // DISCONNECT FROM THE SERVER
+
+  unsigned long timeout = millis();
+  while (client.available() == 0 && millis() - timeout < 1000) {
+    delay(10);
+  }
+  while (client.available()) {
+    client.read();
+  }
+
+  client.stop();
+  Serial.println("closing connection");
+  return true;
+}
+
+// 2. Serial-logged Wi-Fi reset helper
+void resetWiFiConnection() {
+  wifiResetCount++;
+  
+  Serial.println("========================================");
+  Serial.print("[");
+  Serial.print(millis() / 1000);
+  Serial.print("s] WIFI RESET #");
+  Serial.print(wifiResetCount);
+  Serial.println(": 3 consecutive HTTP fails");
+  
+  Serial.print("Pre-reset WiFi status: ");
+  Serial.print(WiFi.status());
+  Serial.print(" | RSSI: ");
+  Serial.print(WiFi.RSSI());
+  Serial.println(" dBm");
+
+  WiFi.disconnect();
+  delay(500);
+  WiFi.begin(ssid, password);
+
+  Serial.print("Reconnecting");
+  unsigned long startAttempt = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - startAttempt < 8000) {
+    delay(250);
+    Serial.print(".");
   }
   Serial.println();
-  Serial.println("closing connection");
-  delay(1000);
-}  // end ProxyPost
 
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("[");
+    Serial.print(millis() / 1000);
+    Serial.print("s] Reconnected! IP: ");
+    Serial.print(WiFi.localIP());
+    Serial.print(" | RSSI: ");
+    Serial.print(WiFi.RSSI());
+    Serial.println(" dBm");
+  } else {
+    Serial.print("[");
+    Serial.print(millis() / 1000);
+    Serial.print("s] Reconnect timed out (status ");
+    Serial.print(WiFi.status());
+    Serial.println(") - will retry next cycle.");
+  }
+  Serial.println("========================================");
+}
+
+// 3. Routine heartbeat POST
 void WatchDogPost() {
-
   TwitchLED();
-
-  // assumes VBNumber set to desired VB call to be made
-VBNumber = 40;  // 27A security watchdog code
-  // 40 is Burglar Alarm watchdog
-
-  Serial.print("Requesting POST to WatchDog ");
+  Serial.print("[");
+  Serial.print(millis() / 1000);
+  Serial.print("s] Requesting POST to WatchDog ");
   Serial.println(VBNumber);
 
-  WiFiClient client;
-  const int httpPort = 80;
-  if (!client.connect(WatchDogHost, httpPort)) {
-    Serial.println("connection failed");
-    return;
+  if (sendToWatchdog("WatchDog Endpoint")) {
+    wdFailCount = 0;
+  } else {
+    wdFailCount++;
+    Serial.print(" -> POST failed (consecutive fails: ");
+    Serial.print(wdFailCount);
+    Serial.println("/3)");
+    
+    if (wdFailCount >= 3) {
+      wdFailCount = 0;
+      resetWiFiConnection();
+    }
   }
+}
 
-  String data = "";
+// 4. Urgent alarm POST (retries 3x immediately on failure)
+void ProxyPost() {
 
-  // Send request to the server:
-  client.println("POST / HTTP/1.1");
-  Serial.println("VB button"+(String(VBNumber))+" request sent");
-  client.println("Host: WatchDog Endpoint" + (String(VBNumber)));  // this endpoint value gets to the server and is used to transfer the identity of the calling slave
-  client.println("Accept: */*");                                   // this gets to the server!
-  client.println("Content-Type: application/x-www-form-urlencoded");
-  client.print("Content-Length: ");
-  client.println(data.length());
-  client.println();
-  client.print(data);
+  TwitchLED();
 
-  delay(500);  // Can be changed
-  if (client.connected()) {
-    client.stop();  // DISCONNECT FROM THE SERVER
+  Serial.print("[");
+  Serial.print(millis() / 1000);
+  Serial.print("s] URGENT ProxyRequest to WatchDog ");
+  Serial.print(prefix); 
+  Serial.println(VBNumber);
+
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    if (sendToWatchdog("ProxyRequest0")) { // note leading zero in here, different to every other device in the network
+      wdFailCount = 0;
+      Serial.println("REALLY SLOW Flash to indicate a succesful proxy post has been made");
+    digitalWrite(LEDPin, LOW);
+    delay(2000);
+    digitalWrite(LEDPin, HIGH);
+    delay(2000);
+    digitalWrite(LEDPin, LOW);
+    delay(2000);
+    digitalWrite(LEDPin, HIGH);
+  
+      return;
+    }
+    Serial.print(" -> Alarm send failed (attempt ");
+    Serial.print(attempt);
+    Serial.println("/3), resetting WiFi...");
+    resetWiFiConnection();
   }
-  Serial.println();
-  Serial.println("closing connection");
-  delay(1000);
-}  // end WatchDogPost
+  
+    
+ 
+}
 
-void TwitchLED() {
 
-  pinMode(GPIO2, OUTPUT);  // switch to an output
+void TwitchLED () {
 
-  digitalWrite(GPIO2, LOW);
+  
+  digitalWrite(LEDPin, LOW);
   delay(10);
-  digitalWrite(GPIO2, HIGH);
-
-  //pinMode(GPIO2, INPUT); // switch back to an input
-}  // end TwitchLED
+  digitalWrite(LEDPin, HIGH);
+}
 
 void SetTime() {
   /* original code
